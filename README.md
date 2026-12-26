@@ -169,7 +169,11 @@ Whether to use any CSS pixel widths to create `width` attributes on elements.
 Type: `Boolean`  
 Default: `false`
 
-Whether to apply the `border`, `cellpadding` and `cellspacing` attributes to `table` elements.
+Adds missing `border`, `cellpadding` and `cellspacing` attributes to tables. This option also moves some CSS declarations into HTML attributes. For example, a cell matching `.innerContainer { text-align: right; padding: 12px }` gets `align="right"` and keeps the padding in its inline style. Check both places when debugging a selector.
+
+Table conversion works independently of `applyWidthAttributes`. A table with `width: 49px` and `height: 49px` gets `width="49" height="49"`. To keep dimensions in CSS, leave both options off.
+
+**Using `!important`** — Table conversion can produce invalid attributes such as `align="right !important"`. To keep priority in the inline style, leave `applyTableAttributes` off and set the attributes you need directly in your template, for example `<table border="0" cellpadding="0" cellspacing="0">`.
 
 #### options.removeHtmlSelectors
 
@@ -184,6 +188,21 @@ Type: `Object`
 Default: `{ EJS: { start: '<%', end: '%>' }, HBS: { start: '{{', end: '}}' } }`
 
 An object where each value has a `start` and `end` to specify fenced code blocks that should be ignored during parsing and inlining. For example, Handlebars (hbs) templates are `HBS: {start: '{{', end: '}}'}`. `codeBlocks` can fix problems where otherwise inline-css might interpret code like `<=` as HTML, when it is meant to be template language code. Note that `codeBlocks` is a dictionary which can contain many different code blocks, so don't do `codeBlocks: {...}` do `codeBlocks.myBlock = {...}`.
+
+If a comparison such as `{% if balance < 5 %}` fails during minification, inspect the HTML immediately after inlining. Each pipeline step parses templates separately. For Volt blocks with `gulp-htmlmin` using `html-minifier`, protect the delimiters in both steps.
+
+```js
+.pipe(inlineCss({
+    codeBlocks: { volt: { start: '{%', end: '%}' } }
+}))
+.pipe(htmlmin({
+    collapseWhitespace: true,
+    minifyCSS: true,
+    ignoreCustomFragments: [/{%[\s\S]*?%}/]
+}))
+```
+
+Include any other delimiters your template uses in both configurations. For directives around table rows, render the template before inlining when possible. Some HTML parsers move text outside the table.
 
 ### Special markup
 
