@@ -63,3 +63,16 @@ describe('email templates', () => {
         assert.ok(html.includes(template), html);
     });
 });
+
+describe('HTML partials through Vinyl', () => {
+    it('inlines an individual receipt row', async () => {
+        assert.equal(await render('<tr><td class="price">{{price}}</td></tr>', { extraCss: '.price{color:red}' }),
+            '<tr><td class="price" style="color: red;">{{price}}</td></tr>');
+    });
+
+    it('preserves an Outlook conditional table around a partial', async () => {
+        const partial = '<!--[if mso]><table><tr><td><![endif]--><p>Hi</p><!--[if mso]></td></tr></table><![endif]-->';
+
+        assert.equal(await render(partial), partial);
+    });
+});

@@ -1,17 +1,9 @@
+const { pathToFileURL } = require('node:url');
 const PluginError = require('plugin-error');
 const through = require('through2');
 const inlineCss = require('inline-css');
 
 module.exports = opt => through.obj(function (file, enc, cb) {
-    const self = this;
-    const _opt = JSON.parse(JSON.stringify(opt || {}));
-
-    // 'url' option is required
-    // set it automatically if not provided
-    if (!_opt.url) {
-        _opt.url = `file://${file.path}`;
-    }
-
     if (file.isNull()) {
         cb(null, file);
         return;
@@ -22,17 +14,20 @@ module.exports = opt => through.obj(function (file, enc, cb) {
         return;
     }
 
-    inlineCss(String(file.contents), _opt)
+    const options = { ...opt };
+
+    if (!options.url && !file.path) {
+        cb(new PluginError('gulp-inline-css', 'Provide a file path or options.url'));
+        return;
+    }
+
+    if (!options.url) {
+        options.url = pathToFileURL(file.path).href;
+    }
+
+    inlineCss(String(file.contents), options)
         .then(html => {
             file.contents = Buffer.from(html);
-
-            self.push(file);
-
-            return cb();
-        })
-        .catch(err => {
-            if (err) {
-                self.emit('error', new PluginError('gulp-inline-css', err));
-            }
-        });
+            cb(null, file);
+        }, err => cb(new PluginError('gulp-inline-css', err)));
 });

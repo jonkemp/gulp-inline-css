@@ -1,6 +1,9 @@
 /* eslint-disable */
 /* global describe, it */
 
+const { once } = require('node:events');
+const { pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
 const should = require('should');
 const fs = require('fs');
 const path = require('path');
@@ -18,22 +21,18 @@ function getFile(filePath) {
     });
 }
 
-function compare(fixturePath, expectedPath, options, done) {
-    // Create a plugin stream
+const fixtures = path.resolve('test/fixtures');
+const resourcePolicy = { fileRoot: fixtures };
+
+async function compare(fixturePath, expectedPath, options) {
     const stream = inlineCss(options);
+    const result = once(stream, 'data');
 
-    // write the fake file to it
-    stream.write(getFile(fixturePath));
+    stream.end(getFile(fixturePath));
+    const [file] = await result;
 
-    // wait for the file to come back out
-    stream.once('data', file => {
-        // make sure it came out the same way it went in
-        should.ok(file.isBuffer());
-
-        // check the contents
-        file.contents.toString('utf8').should.be.equal(String(fs.readFileSync(expectedPath)));
-        done();
-    });
+    assert.ok(file.isBuffer());
+    assert.equal(file.contents.toString(), fs.readFileSync(expectedPath, 'utf8'));
 }
 
 describe('gulp-inline-css', () => {
@@ -100,28 +99,62 @@ describe('gulp-inline-css', () => {
         }));
     });
 
-    it('Should convert linked css to inline css', done => {
-        const options = {};
-        compare(path.join('test', 'fixtures', 'in.html'), path.join('test', 'expected', 'out.html'), options, done);
+    it('inlines explicitly allowed linked CSS', () =>
+        compare('test/fixtures/in.html', 'test/expected/out.html', { resourcePolicy }));
+
+    it('resolves each input directory independently in one stream', async () => {
+        const options = { resourcePolicy };
+        const stream = inlineCss(options);
+        const files = [];
+        const ended = once(stream, 'end');
+
+        stream.on('data', file => files.push(file.contents.toString()));
+        stream.write(getFile('test/fixtures/multiple/one/in.html'));
+        stream.end(getFile('test/fixtures/multiple/two/in.html'));
+        await ended;
+        assert.deepEqual(files, ['one', 'two'].map(dir =>
+            fs.readFileSync('test/expected/multiple/' + dir + '/out.html', 'utf8')));
+        assert.equal(options.url, undefined);
     });
 
-    it('Should inline css in multiple HTML files', done => {
-        const options = {};
-        compare(path.join('test', 'fixtures', 'multiple', 'one', 'in.html'), path.join('test', 'expected', 'multiple', 'one', 'out.html'), options, () => {});
-        compare(path.join('test', 'fixtures', 'multiple', 'two', 'in.html'), path.join('test', 'expected', 'multiple', 'two', 'out.html'), options, done);
+    it('uses an explicit URL ahead of the Vinyl path', async () => {
+        const url = pathToFileURL(path.join(fixtures, 'multiple/two/in.html')).href;
+        const stream = inlineCss({ url, resourcePolicy });
+        const result = once(stream, 'data');
+
+        stream.end(getFile('test/fixtures/multiple/one/in.html'));
+        const [file] = await result;
+
+        assert.match(file.contents.toString(), /color: red/);
     });
 
-    it('Should ignore hbs code blocks', done => {
-        const options = {};
-        compare(path.join('test', 'fixtures', 'codeblocks.html'), path.join('test', 'expected', 'codeblocks.html'), options, done);
+    it('reports a missing base without throwing out of the transform', async () => {
+        const stream = inlineCss();
+        const error = once(stream, 'error');
+
+        stream.end(new Vinyl({ contents: Buffer.from('<p>Hello</p>') }));
+        const [err] = await error;
+
+        assert.equal(err.plugin, 'gulp-inline-css');
+        assert.match(err.message, /file path or options.url/);
     });
 
-    it('Should ignore user defined code blocks', done => {
-        const options = {
-            codeBlocks: {
-                craze: { start: '<<', end: '>>' }
-            }
-        };
-        compare(path.join('test', 'fixtures', 'codeblocks-external.html'), path.join('test', 'expected', 'codeblocks-external.html'), options, done);
+    it('reports denied file reads as plugin errors by default', async () => {
+        const stream = inlineCss();
+        const error = once(stream, 'error');
+
+        stream.end(getFile('test/fixtures/in.html'));
+        const [err] = await error;
+
+        assert.equal(err.plugin, 'gulp-inline-css');
+        assert.match(err.message, /fileRoot/);
     });
+
+    it('preserves hbs code blocks', () =>
+        compare('test/fixtures/codeblocks.html', 'test/expected/codeblocks.html', { resourcePolicy }));
+
+    it('preserves user defined code blocks', () =>
+        compare('test/fixtures/codeblocks-external.html', 'test/expected/codeblocks-external.html', {
+            codeBlocks: { craze: { start: '<<', end: '>>' } }
+        }));
 });
