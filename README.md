@@ -1,4 +1,4 @@
-# [gulp](https://github.com/wearefractal/gulp)-inline-css ![Build Status](https://github.com/jonkemp/gulp-inline-css/actions/workflows/main.yml/badge.svg?branch=master) [![Coverage Status](https://coveralls.io/repos/jonkemp/gulp-inline-css/badge.svg?branch=master&service=github)](https://coveralls.io/github/jonkemp/gulp-inline-css?branch=master)
+# [gulp](https://github.com/wearefractal/gulp)-inline-css ![Build Status](https://github.com/jonkemp/gulp-inline-css/actions/workflows/main.yml/badge.svg?branch=master)
 
 [![NPM](https://nodei.co/npm/gulp-inline-css.png?downloads=true)](https://nodei.co/npm/gulp-inline-css/)
 
@@ -219,3 +219,30 @@ Options to passed to [cheerio](https://github.com/cheeriojs/cheerio).
 ## License
 
 MIT © [Jonathan Kemp](http://jonkemp.com)
+
+## Coverage
+
+Use Node 22.x or 24.x and `npm ci`. Run `npm run coverage` for a fresh
+Mocha run under c8, or `npm run coverage:gate` to collect and enforce in
+one pass. `npm run test:coverage-gate` exercises the policy with Git fixtures.
+
+The published runtime is `index.js`. The gate checks the package entry and
+file list so expanding that scope requires a policy update. The overall
+c8 line floor is 35/38, measured at `e696576`. It includes all lines c8
+counts. At least 80% of changed code lines must also have hits. For this
+metric, blanks, comments and lines containing only grouping delimiters,
+commas or semicolons do not count. No eligible changes shows N/A. Branches,
+functions and statements are reported for context.
+
+The Node 22 CI job compares the tested checkout with the PR merge base or
+the previous push tip. Manual runs and clean local runs use the first
+parent. An initial revision counts the entire file. Local edits compare
+the working tree with HEAD. Use full Git history. A missing comparison or
+incomplete report fails the check. Node 24 runs the ordinary compatibility
+suite. Both jobs must pass.
+
+Look in the Actions summary for uncovered line numbers. The coverage job
+retains `coverage/gate.json`, `coverage/coverage-final.json` and
+`coverage/lcov.info` for seven days. Fix missed cases in `test/` and
+rerun the gate. Discuss any baseline change in the PR with before and
+after counts.
