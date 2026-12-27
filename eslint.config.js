@@ -5,7 +5,7 @@ module.exports = [
         ...recommended,
         files: ['index.js'],
         languageOptions: {
-            ecmaVersion: 2017,
+            ecmaVersion: 2018,
             sourceType: 'commonjs',
             globals: { Buffer: 'readonly' }
         },

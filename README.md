@@ -6,13 +6,22 @@
 
 Inspired by the grunt plugin [grunt-inline-css](https://github.com/jgallen23/grunt-inline-css). Uses the [inline-css](https://github.com/jonkemp/inline-css) module.
 
-## What's new in 3.0?
+## Breaking changes for the next major release
 
-- Uses Promises with [inline-css](https://github.com/jonkemp/inline-css) version 2.0
+Use Node 22.12.0 or newer. This branch pins `inline-css@5.0.0-rc.4`.
+Check rendered email templates before upgrading. HTML serialization can add
+`<head>` and `<tbody>`, change whitespace and reorder CSS declarations.
+Files containing inline styles alone need no resource permissions.
+
+Linked stylesheets require explicit permission. Set `resourcePolicy.fileRoot`
+to an absolute directory containing only trusted stylesheet files. For HTTPS,
+list trusted origins in `resourcePolicy.allowedOrigins`. The document URL
+sets the base for relative paths and grants no access by itself. Denied reads
+produce a plugin error. See the [upstream migration guide](https://github.com/jonkemp/inline-css/blob/master/docs/migration-5.md).
 
 ## How It Works
 
-This gulp plugin takes an html file and inlines the CSS properties into the style attribute.
+This example assumes `resourcePolicy.fileRoot` is set to `/path/to`. The plugin inlines CSS into the style attribute.
 
 `/path/to/file.html`:
 ```html
@@ -71,8 +80,10 @@ var gulp = require('gulp'),
     inlineCss = require('gulp-inline-css');
 
 gulp.task('default', function() {
-    return gulp.src('./*.html')
-        .pipe(inlineCss())
+    return gulp.src('./templates/*.html')
+        .pipe(inlineCss({
+            resourcePolicy: { fileRoot: require('node:path').resolve('templates') }
+        }))
         .pipe(gulp.dest('build/'));
 });
 ```
@@ -84,12 +95,16 @@ var gulp = require('gulp'),
     inlineCss = require('gulp-inline-css');
 
 gulp.task('default', function() {
-    return gulp.src('./*.html')
+    return gulp.src('./templates/*.html')
         .pipe(inlineCss({
-	        	applyStyleTags: true,
-	        	applyLinkTags: true,
-	        	removeStyleTags: true,
-	        	removeLinkTags: true
+            resourcePolicy: {
+                fileRoot: require('node:path').resolve('templates'),
+                allowedOrigins: ['https://cdn.example.com']
+            },
+            applyStyleTags: true,
+            applyLinkTags: true,
+            removeStyleTags: true,
+            removeLinkTags: true
         }))
         .pipe(gulp.dest('build/'));
 });
@@ -146,9 +161,8 @@ Whether to remove the original `<link rel="stylesheet">` tags after (possibly) i
 #### options.url
 
 Type: `String`  
-Default: `filePath`
-
-How to resolve hrefs. **Required**.
+Default is the file URL derived separately from each Vinyl path.
+Supply a URL string for pathless inputs or to override the base.
 
 #### options.preserveMediaQueries
 
@@ -212,17 +226,13 @@ When a data-embed attribute is present on a <style></style> tag, inline-css will
 
 This can be used to embed email client support hacks that rely on css selectors into your email templates.
 
-### cheerio options
-
-Options to passed to [cheerio](https://github.com/cheeriojs/cheerio).
-
 ## License
 
 MIT © [Jonathan Kemp](http://jonkemp.com)
 
 ## Coverage
 
-Use Node 22.x or 24.x and `npm ci`. Run `npm run coverage` for a fresh
+Use Node 22.13+ or 24.x for development and `npm ci`. Run `npm run coverage` for a fresh
 Mocha run under c8, or `npm run coverage:gate` to collect and enforce in
 one pass. `npm run test:coverage-gate` exercises the policy with Git fixtures.
 
