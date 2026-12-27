@@ -8,10 +8,14 @@ Inspired by the grunt plugin [grunt-inline-css](https://github.com/jgallen23/gru
 
 ## Breaking changes for the next major release
 
-Use Node 22.12.0 or newer. This branch pins `inline-css@5.0.0-rc.4`.
+Use Node 22.12.0 or newer. This branch pins `inline-css@5.0.0-rc.5`.
 Check rendered email templates before upgrading. HTML serialization can add
 `<head>` and `<tbody>`, change whitespace and reorder CSS declarations.
 Files containing inline styles alone need no resource permissions.
+
+Standalone rows, cells and Outlook conditional comments can be inlined as
+partials. Supply a doctype or explicit `html`, `head` or `body` element for
+document parsing, including when targeting the body in CSS.
 
 Linked stylesheets require explicit permission. Set `resourcePolicy.fileRoot`
 to an absolute directory containing only trusted stylesheet files. For HTTPS,
@@ -171,6 +175,12 @@ Default: `false`
 
 Preserves all media queries (and contained styles) within `<style></style>` tags as a refinement when `removeStyleTags` is `true`. Other styles are removed.
 
+#### options.preserveMediaCascade
+
+Defaults to `false`. Set to `true` to retain competing base rules alongside
+media queries. Check mobile and print output. Clients that strip style
+blocks can lose those base styles.
+
 #### options.applyWidthAttributes
 
 Type: `Boolean`  
@@ -195,6 +205,8 @@ Type: `Boolean`
 Default: `false`
 
 Whether to remove the `class` and `id` attributes from the markup.
+Leave this off when retaining stylesheets or media rules. The plugin
+reports an error if removing selectors would break retained CSS.
 
 #### options.codeBlocks
 

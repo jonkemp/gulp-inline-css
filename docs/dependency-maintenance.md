@@ -3,7 +3,7 @@
 ## Next major release
 
 The 3.x dependency tree pulls in vulnerable selector and HTML parsing packages.
-Version 4.0.3 also has production audit findings. This branch pins the 5.0.0-rc.4
+Version 4.0.3 also has production audit findings. This branch pins the 5.0.0-rc.5
 candidate for review. Confirm the release version and repeat the checks below
 before publishing a new major version. Keep external access opt-in.
 
