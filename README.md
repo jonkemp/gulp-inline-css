@@ -1,4 +1,4 @@
-# [gulp](https://github.com/wearefractal/gulp)-inline-css ![Build Status](https://github.com/jonkemp/gulp-inline-css/actions/workflows/main.yml/badge.svg?branch=master) [![Coverage Status](https://coveralls.io/repos/jonkemp/gulp-inline-css/badge.svg?branch=master&service=github)](https://coveralls.io/github/jonkemp/gulp-inline-css?branch=master)
+# [gulp](https://github.com/wearefractal/gulp)-inline-css ![Build Status](https://github.com/jonkemp/gulp-inline-css/actions/workflows/main.yml/badge.svg?branch=master)
 
 [![NPM](https://nodei.co/npm/gulp-inline-css.png?downloads=true)](https://nodei.co/npm/gulp-inline-css/)
 
@@ -6,21 +6,33 @@
 
 Inspired by the grunt plugin [grunt-inline-css](https://github.com/jgallen23/grunt-inline-css). Uses the [inline-css](https://github.com/jonkemp/inline-css) module.
 
-## Upgrading to 5.0
+## Breaking changes for the next major release
 
-Version 5 requires Node.js 22.12.0 or newer and uses `inline-css` 5. Upgrade the Node version used to run Gulp locally and in CI before updating the plugin.
+Use Node 22.12.0 or newer. This branch pins `inline-css@5.0.0-rc.6`.
+Check rendered email templates before upgrading. HTML serialization can add
+`<head>` and `<tbody>`, change whitespace and reorder CSS declarations.
+Files containing inline styles alone need no resource permissions.
 
-`inline-css` 5 introduces several breaking changes:
+Standalone rows, cells and Outlook conditional comments can be inlined as
+partials. Supply a doctype or explicit `html`, `head` or `body` element for
+document parsing, including when targeting the body in CSS.
 
-- **External stylesheet permissions:** local and HTTP(S) `<link>` stylesheets are denied by default. This plugin supplies a default `resourcePolicy.fileRoot` (the Gulp working directory when the input file is inside it, otherwise the input file's directory) so relative local stylesheets continue to work. Pass `options.resourcePolicy` to widen or restrict access; set `fileRoot: null` to disable local file access. `options.url` is still required for href resolution but is not a permission grant.
-- **Finite resource limits:** stylesheet loads have default limits for time, bytes, count and redirects, with errors carrying `ERR_INLINE_CSS_*` codes. Set finite overrides in `options.resourcePolicy` for larger workloads. Built-in fetching is direct-only and ignores proxy environment variables; see the [inline-css 5 migration guide](https://github.com/jonkemp/inline-css/blob/master/docs/migration-5.md) for the application-owned prefetch pattern.
-- **HTML/CSS output:** fragments are preserved without adding `html`, `head` or `body` wrappers; full documents may still gain an implicit `<head>` or `<tbody>` and moved whitespace. Corrected CSS cascade can change declaration order and retain fallback declarations. Conditional CSS with `media` attributes stays conditional, and `removeHtmlSelectors: true` is rejected when CSS or stylesheet links are retained.
+Linked stylesheets require explicit permission. Set `resourcePolicy.fileRoot`
+to an absolute directory containing only trusted stylesheet files. For HTTPS,
+list trusted origins in `resourcePolicy.allowedOrigins`. The document URL
+sets the base for relative paths and grants no access by itself. Denied reads
+produce a plugin error. Finite default limits cover load time, decoded bytes,
+stylesheet count, concurrency and redirects; set finite overrides in
+`resourcePolicy` for larger workloads. Built-in fetching is direct-only and
+ignores proxy environment variables. See the [upstream migration guide](https://github.com/jonkemp/inline-css/blob/master/docs/migration-5.md) for error codes and the application-owned prefetch pattern for proxy setups.
 
-Review representative templates, especially email tables and template blocks, and regenerate snapshots after reviewing the output.
+RC6 also leaves `<link rel="stylesheet" data-embed>` tags in place without
+fetching them and applies CSS pixel widths to `<th>` elements when
+`applyWidthAttributes` is enabled.
 
 ## How It Works
 
-This gulp plugin takes an html file and inlines the CSS properties into the style attribute.
+This example assumes `resourcePolicy.fileRoot` is set to `/path/to`. The plugin inlines CSS into the style attribute.
 
 `/path/to/file.html`:
 ```html
@@ -46,15 +58,13 @@ p {
 
 Output:
 ```html
-<html><head>
-
-
+<html>
+<head>
 </head>
 <body>
   <p style="color: red; text-decoration: underline;">Test</p>
-
-
-</body></html>
+</body>
+</html>
 ```
 
 ## What is this useful for ?
@@ -81,8 +91,10 @@ var gulp = require('gulp'),
     inlineCss = require('gulp-inline-css');
 
 gulp.task('default', function() {
-    return gulp.src('./*.html')
-        .pipe(inlineCss())
+    return gulp.src('./templates/*.html')
+        .pipe(inlineCss({
+            resourcePolicy: { fileRoot: require('node:path').resolve('templates') }
+        }))
         .pipe(gulp.dest('build/'));
 });
 ```
@@ -94,12 +106,16 @@ var gulp = require('gulp'),
     inlineCss = require('gulp-inline-css');
 
 gulp.task('default', function() {
-    return gulp.src('./*.html')
+    return gulp.src('./templates/*.html')
         .pipe(inlineCss({
-	        	applyStyleTags: true,
-	        	applyLinkTags: true,
-	        	removeStyleTags: true,
-	        	removeLinkTags: true
+            resourcePolicy: {
+                fileRoot: require('node:path').resolve('templates'),
+                allowedOrigins: ['https://cdn.example.com']
+            },
+            applyStyleTags: true,
+            applyLinkTags: true,
+            removeStyleTags: true,
+            removeLinkTags: true
         }))
         .pipe(gulp.dest('build/'));
 });
@@ -156,16 +172,24 @@ Whether to remove the original `<link rel="stylesheet">` tags after (possibly) i
 #### options.url
 
 Type: `String`  
-Default: `file://` URL for `file.path`
-
-How to resolve hrefs. **Required**. In `inline-css` 5 this is not a permission grant; see `options.resourcePolicy`.
+Default is the file URL derived separately from each Vinyl path.
+Supply a URL string for pathless inputs or to override the base.
+In `inline-css` 5 this sets the base for relative hrefs but grants no
+stylesheet access; see `options.resourcePolicy`.
 
 #### options.resourcePolicy
 
 Type: `Object`  
-Default: `{ fileRoot: <gulp working directory or input file directory> }`
+Default: none (external stylesheet access is denied)
 
-Permissions and resource limits for external stylesheets, passed through to `inline-css`. Set `fileRoot` to an existing absolute directory to allow local stylesheets beneath it (symlinks must remain beneath it), `allowedOrigins` to an array of exact HTTP(S) origins, and `allowPrivateNetworks: true` to opt in to nonpublic destinations. Finite limits (`timeoutMs`, `maxStylesheetBytes`, `maxTotalBytes`, `maxStylesheets`, `concurrency`, `maxRedirects`) can be overridden in the same object; set `fileRoot: null` to deny local file access. See the [inline-css 5 migration guide](https://github.com/jonkemp/inline-css/blob/master/docs/migration-5.md#explicit-external-stylesheet-permissions) for details and proxy guidance.
+Permissions and finite resource limits passed through to `inline-css`.
+Set `fileRoot` to an existing absolute directory to allow local stylesheets
+beneath it (canonical paths, including symlinks, must remain beneath it),
+`allowedOrigins` to exact HTTP(S) origins, and `allowPrivateNetworks: true`
+to opt in to nonpublic destinations. Override `timeoutMs`,
+`maxStylesheetBytes`, `maxTotalBytes`, `maxStylesheets`, `concurrency` or
+`maxRedirects` with positive integers for larger workloads. See the
+[inline-css 5 migration guide](https://github.com/jonkemp/inline-css/blob/master/docs/migration-5.md#explicit-external-stylesheet-permissions) for details.
 
 #### options.preserveMediaQueries
 
@@ -176,17 +200,9 @@ Preserves all media queries (and contained styles) within `<style></style>` tags
 
 #### options.preserveMediaCascade
 
-Type: `Boolean`  
-Default: `false`
-
-Enables `preserveMediaQueries` and keeps competing base properties in stylesheets so mobile and print rules can override them without `!important`. Other properties still inline.
-
-#### options.resolveCssVariables
-
-Type: `Boolean`  
-Default: `false`
-
-Substitutes static `var()` references in inline property values. References to variables defined in retained style blocks stay dynamic.
+Defaults to `false`. Set to `true` to retain competing base rules alongside
+media queries. Check mobile and print output. Clients that strip style
+blocks can lose those base styles.
 
 #### options.applyWidthAttributes
 
@@ -211,7 +227,9 @@ Table conversion works independently of `applyWidthAttributes`. A table with `wi
 Type: `Boolean`  
 Default: `false`
 
-Whether to remove the `class` and `id` attributes from the markup. `inline-css` 5 rejects this option when CSS or stylesheet links are retained (`ERR_INLINE_CSS_SELECTOR_RETENTION_CONFLICT`).
+Whether to remove the `class` and `id` attributes from the markup.
+Leave this off when retaining stylesheets or media rules. The plugin
+reports an error if removing selectors would break retained CSS.
 
 #### options.codeBlocks
 
@@ -241,7 +259,7 @@ Include any other delimiters your template uses in both configurations. For dire
 
 When a `data-embed` attribute is present on a `<style></style>` tag, inline-css will not inline the styles and will not remove the `<style></style>` tag.
 
-When present on a `<link rel="stylesheet">` tag, inline-css will not fetch or remove the link, so external font links can be kept while local stylesheets are still processed.
+When present on a `<link rel="stylesheet">` tag, inline-css will not fetch or remove the link. This keeps external font links out of inlining while allowed local stylesheets are still processed.
 
 This can be used to embed email client support hacks that rely on css selectors into your email templates.
 
@@ -252,3 +270,30 @@ Set `xmlMode: true` for XML parsing. `inline-css` 5 uses parse5 for HTML and htm
 ## License
 
 MIT © [Jonathan Kemp](http://jonkemp.com)
+
+## Coverage
+
+Use Node 22.13+ or 24.x for development and `npm ci`. Run `npm run coverage` for a fresh
+Mocha run under c8, or `npm run coverage:gate` to collect and enforce in
+one pass. `npm run test:coverage-gate` exercises the policy with Git fixtures.
+
+The published runtime is `index.js`. The gate checks the package entry and
+file list so expanding that scope requires a policy update. The overall
+c8 line floor is 35/38, measured at `e696576`. It includes all lines c8
+counts. At least 80% of changed code lines must also have hits. For this
+metric, blanks, comments and lines containing only grouping delimiters,
+commas or semicolons do not count. No eligible changes shows N/A. Branches,
+functions and statements are reported for context.
+
+The Node 22 CI job compares the tested checkout with the PR merge base or
+the previous push tip. Manual runs and clean local runs use the first
+parent. An initial revision counts the entire file. Local edits compare
+the working tree with HEAD. Use full Git history. A missing comparison or
+incomplete report fails the check. Node 24 runs the ordinary compatibility
+suite. Both jobs must pass.
+
+Look in the Actions summary for uncovered line numbers. The coverage job
+retains `coverage/gate.json`, `coverage/coverage-final.json` and
+`coverage/lcov.info` for seven days. Fix missed cases in `test/` and
+rerun the gate. Discuss any baseline change in the PR with before and
+after counts.

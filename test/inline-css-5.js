@@ -1,5 +1,4 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const { once } = require('node:events');
 const path = require('node:path');
 const Vinyl = require('vinyl');
@@ -8,7 +7,7 @@ const inlineCss = require('../index');
 const htmlFile = (file, html) => new Vinyl({
     path: path.resolve(file),
     cwd: path.resolve('test'),
-    contents: Buffer.from(html === undefined ? String(fs.readFileSync(file)) : html)
+    contents: Buffer.from(html)
 });
 
 async function render(html, options = {}, file = 'test/fixtures/in.html') {
@@ -32,9 +31,13 @@ async function renderError(html, options = {}, file = 'test/fixtures/in.html') {
 }
 
 describe('inline-css 5 compatibility', () => {
-    it('allows relative local stylesheets above the input directory by default', async () => {
-        const html = await render('<html><body><p>Hi</p></body></html><link rel="stylesheet" href="../../file.css">', {},
-            'test/fixtures/multiple/one/in.html');
+    const fixtures = path.resolve('test/fixtures');
+    const resourcePolicy = { fileRoot: fixtures };
+
+    it('allows relative local stylesheets above the input directory with an explicit root', async () => {
+        const html = await render('<html><body><p>Hi</p></body></html><link rel="stylesheet" href="../../file.css">', {
+            resourcePolicy: { fileRoot: path.resolve('test') }
+        }, 'test/fixtures/multiple/one/in.html');
 
         assert.match(html, /<body style="font-family: Arial;">/);
         assert.doesNotMatch(html, /<link/);
@@ -59,7 +62,7 @@ describe('inline-css 5 compatibility', () => {
 
     it('propagates resource limit errors', async () => {
         const err = await renderError('<link rel="stylesheet" href="file.css"><p>Hi</p>', {
-            resourcePolicy: { maxStylesheetBytes: 10 }
+            resourcePolicy: { ...resourcePolicy, maxStylesheetBytes: 10 }
         });
 
         assert.equal(err.code, 'ERR_INLINE_CSS_RESOURCE_LIMIT');
@@ -74,7 +77,9 @@ describe('inline-css 5 compatibility', () => {
     });
 
     it('keeps data-embed stylesheet links untouched (#66)', async () => {
-        const html = await render('<link rel="stylesheet" href="https://fonts.example.com/font.css" data-embed><p>Hi</p>');
+        const html = await render('<link rel="stylesheet" href="https://fonts.example.com/font.css" data-embed><p>Hi</p>', {
+            resourcePolicy
+        });
 
         assert.match(html, /<link rel="stylesheet" href="https:\/\/fonts\.example\.com\/font\.css" data-embed=""/);
     });

@@ -1,12 +1,16 @@
 # Dependency maintenance
 
-## Remediation stages
+## Next major release
 
-1. Refresh the npm lockfile within the existing runtime dependency ranges. Update the development tools and use current Node 22 and 24 releases in CI. Use Node 22.13 or newer on the Node 22 release line for local development. Verify that a clean install, lint, fixture tests, Gulp tasks, and coverage reporting work.
-2. After merging to `master`, reconcile the 77 original Dependabot alerts against the refreshed default-branch graph. Compare open alerts by ID and investigate any differences from the local lockfile check. Enable Dependabot security updates in the repository's Advanced Security settings and make the **dependency-review** job a required check in the ruleset for `master`.
-3. Resolve runtime alerts [#21](https://github.com/jonkemp/gulp-inline-css/security/dependabot/21) (`nth-check`) and [#47](https://github.com/jonkemp/gulp-inline-css/security/dependabot/47) (`lodash.pick`) in a separately reviewed release. Both paths originate from Cheerio 0.22 in the `inline-css` 3.x tree. The tested `inline-css` 4.0.3 tree removes both affected packages but requires Node 20.18.1 or newer and changes serialization in four fixture tests, including insertion of `<tbody>` and changes to document whitespace. Choose the runtime baseline and intended HTML behavior before adopting an upstream release. Verify local and linked CSS, the full fixtures, and a clean install of the packed plugin on the chosen Node baseline.
+The 3.x dependency tree pulls in vulnerable selector and HTML parsing packages.
+Version 4.0.3 also has production audit findings. This branch pins the 5.0.0-rc.6
+candidate for review. Confirm the release version and repeat the checks below
+before publishing a new major version. Keep external access opt-in.
 
-The local lockfile comparison removes matches for 75 of the 77 exported alert ranges. The separate npm audit still reports high-severity entries in the `inline-css` tree and moderate entries associated with `glob` and `minimatch` under Mocha and c8. Review patched upstream tool releases during the weekly maintenance pass.
+1. Run `npm ci`, `npm audit`, `npm audit --omit=dev`, `npm run lint` and `npm run coverage:gate` on Node 24.
+2. Check linked files from two separate directories, denied reads, explicit URLs, and serialized email fixtures. Review whitespace, inserted table bodies and declaration order.
+3. Install a fresh tarball in a clean project on Node 22.12.0 and verify inline and linked CSS. Development tools require Node 22.13 or later.
+4. Recheck the glob and minimatch overrides when upgrading Mocha or c8. Reconcile Dependabot alerts after merge.
 
 ## Recurring review
 
