@@ -8,7 +8,7 @@ Inspired by the grunt plugin [grunt-inline-css](https://github.com/jgallen23/gru
 
 ## Breaking changes for the next major release
 
-Use Node 22.12.0 or newer. This branch pins `inline-css@5.0.0-rc.5`.
+Use Node 22.12.0 or newer. This branch pins `inline-css@5.0.0-rc.6`.
 Check rendered email templates before upgrading. HTML serialization can add
 `<head>` and `<tbody>`, change whitespace and reorder CSS declarations.
 Files containing inline styles alone need no resource permissions.
@@ -21,7 +21,14 @@ Linked stylesheets require explicit permission. Set `resourcePolicy.fileRoot`
 to an absolute directory containing only trusted stylesheet files. For HTTPS,
 list trusted origins in `resourcePolicy.allowedOrigins`. The document URL
 sets the base for relative paths and grants no access by itself. Denied reads
-produce a plugin error. See the [upstream migration guide](https://github.com/jonkemp/inline-css/blob/master/docs/migration-5.md).
+produce a plugin error. Finite default limits cover load time, decoded bytes,
+stylesheet count, concurrency and redirects; set finite overrides in
+`resourcePolicy` for larger workloads. Built-in fetching is direct-only and
+ignores proxy environment variables. See the [upstream migration guide](https://github.com/jonkemp/inline-css/blob/master/docs/migration-5.md) for error codes and the application-owned prefetch pattern for proxy setups.
+
+RC6 also leaves `<link rel="stylesheet" data-embed>` tags in place without
+fetching them and applies CSS pixel widths to `<th>` elements when
+`applyWidthAttributes` is enabled.
 
 ## How It Works
 
@@ -167,13 +174,29 @@ Whether to remove the original `<link rel="stylesheet">` tags after (possibly) i
 Type: `String`  
 Default is the file URL derived separately from each Vinyl path.
 Supply a URL string for pathless inputs or to override the base.
+In `inline-css` 5 this sets the base for relative hrefs but grants no
+stylesheet access; see `options.resourcePolicy`.
+
+#### options.resourcePolicy
+
+Type: `Object`  
+Default: none (external stylesheet access is denied)
+
+Permissions and finite resource limits passed through to `inline-css`.
+Set `fileRoot` to an existing absolute directory to allow local stylesheets
+beneath it (canonical paths, including symlinks, must remain beneath it),
+`allowedOrigins` to exact HTTP(S) origins, and `allowPrivateNetworks: true`
+to opt in to nonpublic destinations. Override `timeoutMs`,
+`maxStylesheetBytes`, `maxTotalBytes`, `maxStylesheets`, `concurrency` or
+`maxRedirects` with positive integers for larger workloads. See the
+[inline-css 5 migration guide](https://github.com/jonkemp/inline-css/blob/master/docs/migration-5.md#explicit-external-stylesheet-permissions) for details.
 
 #### options.preserveMediaQueries
 
 Type: `Boolean`  
 Default: `false`
 
-Preserves all media queries (and contained styles) within `<style></style>` tags as a refinement when `removeStyleTags` is `true`. Other styles are removed.
+Preserves all media queries (and contained styles) within `<style></style>` tags as a refinement when `removeStyleTags` is `true`. In `inline-css` 5 this also preserves conditional rules from linked stylesheets and `extraCss`. A base declaration moved into a `style` attribute can still override a retained mobile or print rule; `preserveMediaCascade: true` keeps competing base declarations in stylesheets when target email clients retain style blocks.
 
 #### options.preserveMediaCascade
 
@@ -186,7 +209,7 @@ blocks can lose those base styles.
 Type: `Boolean`  
 Default: `false`
 
-Whether to use any CSS pixel widths to create `width` attributes on elements.
+Whether to use any CSS pixel widths to create `width` attributes on `table`, `th`, `td` and `img` elements.
 
 #### options.applyTableAttributes
 
@@ -234,9 +257,15 @@ Include any other delimiters your template uses in both configurations. For dire
 
 #### data-embed
 
-When a data-embed attribute is present on a <style></style> tag, inline-css will not inline the styles and will not remove the <style></style> tags.
+When a `data-embed` attribute is present on a `<style></style>` tag, inline-css will not inline the styles and will not remove the `<style></style>` tag.
+
+When present on a `<link rel="stylesheet">` tag, inline-css will not fetch or remove the link. This keeps external font links out of inlining while allowed local stylesheets are still processed.
 
 This can be used to embed email client support hacks that rely on css selectors into your email templates.
+
+### Parser options
+
+Set `xmlMode: true` for XML parsing. `inline-css` 5 uses parse5 for HTML and htmlparser2 for XML instead of Cheerio; Cheerio-specific selectors such as `:eq()` are no longer supported.
 
 ## License
 
